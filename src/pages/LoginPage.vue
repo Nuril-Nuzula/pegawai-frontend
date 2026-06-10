@@ -1,7 +1,25 @@
 <script setup>
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, RouterLink } from 'vue-router'
 import { login } from '../services/api'
+
+import {
+  CContainer,
+  CRow,
+  CCol,
+  CCard,
+  CCardBody,
+  CCardGroup,
+  CForm,
+  CFormInput,
+  CInputGroup,
+  CInputGroupText,
+  CButton,
+  CAlert,
+} from '@coreui/vue'
+
+import CIcon from '@coreui/icons-vue'
+import { cilUser, cilLockLocked } from '@coreui/icons'
 
 const router = useRouter()
 
@@ -33,36 +51,65 @@ async function handleLogin() {
 </script>
 
 <template>
-  <div class="login-page">
-    <form class="login-card" @submit.prevent="handleLogin">
-      <h1>Login</h1>
-      <p>Masuk ke dashboard pegawai</p>
+  <div class="auth-page">
+    <CContainer>
+      <CRow class="justify-content-center">
+        <CCol md="8" lg="6" xl="5">
+          <CCardGroup>
+            <CCard class="auth-card">
+              <CCardBody>
+                <CForm @submit.prevent="handleLogin">
+                  <div class="auth-header">
+                    <h1>Login</h1>
+                    <p>Masuk ke dashboard pegawai</p>
+                  </div>
 
-      <div class="form-group">
-        <label>Username</label>
-        <input
-          v-model="username"
-          type="text"
-          placeholder="Masukkan username"
-        />
-      </div>
+                  <CAlert v-if="errorMessage" color="danger">
+                    {{ errorMessage }}
+                  </CAlert>
 
-      <div class="form-group">
-        <label>Password</label>
-        <input
-          v-model="password"
-          type="password"
-          placeholder="Masukkan password"
-        />
-      </div>
+                  <CInputGroup class="mb-3">
+                    <CInputGroupText>
+                      <CIcon :icon="cilUser" />
+                    </CInputGroupText>
+                    <CFormInput
+                      v-model="username"
+                      type="text"
+                      placeholder="Username"
+                      autocomplete="username"
+                    />
+                  </CInputGroup>
 
-      <p v-if="errorMessage" class="error">
-        {{ errorMessage }}
-      </p>
+                  <CInputGroup class="mb-4">
+                    <CInputGroupText>
+                      <CIcon :icon="cilLockLocked" />
+                    </CInputGroupText>
+                    <CFormInput
+                      v-model="password"
+                      type="password"
+                      placeholder="Password"
+                      autocomplete="current-password"
+                    />
+                  </CInputGroup>
 
-      <button type="submit" :disabled="loading">
-        {{ loading ? 'Loading...' : 'Login' }}
-      </button>
-    </form>
+                  <div class="d-grid">
+                    <CButton color="primary" type="submit" :disabled="loading">
+                      {{ loading ? 'Loading...' : 'Login' }}
+                    </CButton>
+                  </div>
+
+                  <div class="auth-footer">
+                    <span>Belum punya akun?</span>
+                    <RouterLink to="/register">
+                      Register
+                    </RouterLink>
+                  </div>
+                </CForm>
+              </CCardBody>
+            </CCard>
+          </CCardGroup>
+        </CCol>
+      </CRow>
+    </CContainer>
   </div>
 </template>
