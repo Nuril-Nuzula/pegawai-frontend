@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 
 import {
   getPegawai,
@@ -36,6 +36,8 @@ import {
   CTableHead,
   CTableHeaderCell,
   CTableRow,
+  CPagination,
+  CPaginationItem,
 } from '@coreui/vue'
 
 const pegawaiList = ref([])
@@ -43,6 +45,12 @@ const loading = ref(false)
 const errorMessage = ref('')
 const successMessage = ref('')
 const searchKeyword = ref('')
+const currentPage = ref(1)
+const itemsPerPage = ref(10)
+
+const showDeleteModal = ref(false)
+const selectedDeletePegawai = ref(null)
+const deleteLoading = ref(false)
 
 const showForm = ref(false)
 const submitLoading = ref(false)
@@ -79,6 +87,65 @@ const filteredPegawaiList = computed(() => {
   })
 })
 
+watch(searchKeyword, () => {
+  currentPage.value = 1
+})
+
+const totalPages = computed(() => {
+  return Math.ceil(filteredPegawaiList.value.length / itemsPerPage.value)
+})
+
+const paginatedPegawaiList = computed(() => {
+  const start = (currentPage.value - 1) * itemsPerPage.value
+  const end = start + itemsPerPage.value
+
+  return filteredPegawaiList.value.slice(start, end)
+})
+
+const paginationStart = computed(() => {
+  if (filteredPegawaiList.value.length === 0) {
+    return 0
+  }
+
+  return (currentPage.value - 1) * itemsPerPage.value + 1
+})
+
+const paginationEnd = computed(() => {
+  const end = currentPage.value * itemsPerPage.value
+
+  return Math.min(end, filteredPegawaiList.value.length)
+})
+
+function goToPage(page) {
+  if (page < 1 || page > totalPages.value) {
+    return
+  }
+
+  currentPage.value = page
+}
+
+const paginationItems = computed(() => {
+  const total = totalPages.value
+  const current = currentPage.value
+  const maxVisible = 5
+
+  if (total <= maxVisible + 2) {
+    return Array.from({ length: total }, (_, index) => index + 1)
+  }
+
+  const pages = []
+
+  if (current <= 3) {
+    pages.push(1, 2, 3, 4, 5, '...', total)
+  } else if (current >= total - 2) {
+    pages.push(1, '...', total - 4, total - 3, total - 2, total - 1, total)
+  } else {
+    pages.push(1, '...', current - 2, current - 1, current, current + 1, current + 2, '...', total)
+  }
+
+  return pages
+})
+
 async function loadPegawai() {
   try {
     loading.value = true
@@ -86,6 +153,10 @@ async function loadPegawai() {
 
     const data = await getPegawai()
     pegawaiList.value = data
+
+    if (currentPage.value > totalPages.value) {
+      currentPage.value = totalPages.value || 1
+    }
   } catch (error) {
     errorMessage.value = error.message
   } finally {
@@ -205,23 +276,42 @@ async function handleSubmitPegawai() {
   }
 }
 
-async function handleDeletePegawai(pegawai) {
-  const confirmation = confirm(`Yakin mau hapus data ${pegawai.nama}?`)
+function openDeleteModal(pegawai) {
+  selectedDeletePegawai.value = pegawai
+  showDeleteModal.value = true
+}
 
-  if (!confirmation) {
+function closeDeleteModal() {
+  if (deleteLoading.value) {
+    return
+  }
+
+  showDeleteModal.value = false
+  selectedDeletePegawai.value = null
+}
+
+async function confirmDeletePegawai() {
+  if (!selectedDeletePegawai.value) {
     return
   }
 
   try {
+    deleteLoading.value = true
     errorMessage.value = ''
     successMessage.value = ''
 
-    await deletePegawai(pegawai.id)
+    await deletePegawai(selectedDeletePegawai.value.id)
 
-    successMessage.value = 'Data pegawai berhasil dihapus'
+    successMessage.value = `Data ${selectedDeletePegawai.value.nama} berhasil dihapus`
+
+    showDeleteModal.value = false
+    selectedDeletePegawai.value = null
+
     await loadPegawai()
   } catch (error) {
     errorMessage.value = error.message
+  } finally {
+    deleteLoading.value = false
   }
 }
 
@@ -327,7 +417,7 @@ onMounted(() => {
 
           <CTableBody>
             <CTableRow
-              v-for="pegawai in filteredPegawaiList"
+              v-for="pegawai in paginatedPegawaiList"
               :key="pegawai.id"
             >
               <CTableDataCell>
@@ -372,7 +462,7 @@ onMounted(() => {
                   color="danger"
                   variant="outline"
                   size="sm"
-                  @click="handleDeletePegawai(pegawai)"
+                  @click="openDeleteModal(pegawai)"
                 >
                   Hapus
                 </CButton>
@@ -380,6 +470,41 @@ onMounted(() => {
             </CTableRow>
           </CTableBody>
         </CTable>
+
+          <div
+            v-if="filteredPegawaiList.length > 0"
+            class="pagination-wrapper"
+          >
+            <div class="pagination-info">
+              Page {{ currentPage }} of {{ totalPages }} Pages.
+            </div>
+
+            <CPagination align="center" class="mb-0">
+              <CPaginationItem
+                :disabled="currentPage === 1"
+                @click="goToPage(currentPage - 1)"
+              >
+                ‹
+              </CPaginationItem>
+
+              <CPaginationItem
+                v-for="(page, index) in paginationItems"
+                :key="`${page}-${index}`"
+                :active="page === currentPage"
+                :disabled="page === '...'"
+                @click="page !== '...' && goToPage(page)"
+              >
+                {{ page }}
+              </CPaginationItem>
+
+              <CPaginationItem
+                :disabled="currentPage === totalPages"
+                @click="goToPage(currentPage + 1)"
+              >
+                ›
+              </CPaginationItem>
+            </CPagination>
+          </div>
       </CCardBody>
     </CCard>
 
@@ -522,6 +647,71 @@ onMounted(() => {
         </CModalFooter>
       </CForm>
     </CModal>
+
+    <CModal
+      alignment="center"
+      :visible="showDeleteModal"
+      @close="closeDeleteModal"
+    >
+      <CModalHeader>
+        <CModalTitle>
+          Konfirmasi Hapus
+        </CModalTitle>
+      </CModalHeader>
+
+      <CModalBody>
+        <CAlert color="danger">
+          Data pegawai yang sudah dihapus tidak bisa dikembalikan.
+        </CAlert>
+
+        <p class="mb-2">
+          Yakin mau menghapus data pegawai ini?
+        </p>
+
+        <div v-if="selectedDeletePegawai" class="delete-preview">
+          <img
+            v-if="selectedDeletePegawai.gambar"
+            :src="getImageUrl(selectedDeletePegawai.gambar)"
+            :alt="selectedDeletePegawai.nama"
+          />
+
+          <div v-else class="delete-preview-placeholder">
+            -
+          </div>
+
+          <div>
+            <strong>{{ selectedDeletePegawai.nama }}</strong>
+            <p>{{ selectedDeletePegawai.jabatan }}</p>
+            <small>{{ selectedDeletePegawai.email }}</small>
+          </div>
+        </div>
+      </CModalBody>
+
+      <CModalFooter>
+        <CButton
+          color="secondary"
+          variant="outline"
+          :disabled="deleteLoading"
+          @click="closeDeleteModal"
+        >
+          Batal
+        </CButton>
+
+        <CButton
+          color="danger"
+          :disabled="deleteLoading"
+          @click="confirmDeletePegawai"
+        >
+          <CSpinner
+            v-if="deleteLoading"
+            size="sm"
+            class="me-2"
+          />
+
+          {{ deleteLoading ? 'Menghapus...' : 'Hapus' }}
+        </CButton>
+      </CModalFooter>
+    </CModal>
   </div>
 </template>
 
@@ -634,5 +824,81 @@ onMounted(() => {
   .search-input {
     max-width: 100%;
   }
+}
+
+.pagination-wrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--cui-border-color);
+}
+
+.pagination-info {
+  color: var(--cui-body-color);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.pagination-wrapper .pagination {
+  gap: 8px;
+}
+
+.pagination-wrapper .page-link {
+  min-width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0;
+  font-weight: 600;
+}
+
+@media (max-width: 768px) {
+  .pagination-wrapper {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+.delete-preview {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  border: 1px solid var(--cui-border-color);
+  border-radius: 12px;
+  background: var(--cui-tertiary-bg);
+}
+
+.delete-preview img,
+.delete-preview-placeholder {
+  width: 64px;
+  height: 64px;
+  border-radius: 12px;
+}
+
+.delete-preview img {
+  object-fit: cover;
+}
+
+.delete-preview-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--cui-secondary-bg);
+  color: var(--cui-secondary-color);
+  font-weight: 700;
+}
+
+.delete-preview p {
+  margin: 2px 0;
+  color: var(--cui-secondary-color);
+}
+
+.delete-preview small {
+  color: var(--cui-secondary-color);
 }
 </style>
